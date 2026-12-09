@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pivot Focus — Pomodoro</title>
+<style>
+:root{color-scheme:light;--ink:#171717;--muted:#777;--line:#e7e7e7;--soft:#f6f6f6;--paper:#fff}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:transparent;color:var(--ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.widget{width:100%;min-width:270px;max-width:760px;min-height:360px;margin:auto;padding:clamp(16px,4vw,28px);border:1px solid var(--line);border-radius:18px;background:var(--paper);resize:both;overflow:auto}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{font-size:13px;font-weight:800;letter-spacing:.14em}
+.eyebrow{font-size:10px;color:var(--muted);letter-spacing:.16em}
+.rule{height:1px;background:var(--line);margin:18px 0}
+.timer-wrap{text-align:center;padding:clamp(20px,5vw,38px) 0 22px}
+.mode{font-size:11px;color:var(--muted);letter-spacing:.16em;margin-bottom:10px}
+.time{font-variant-numeric:tabular-nums;font-size:clamp(56px,13vw,90px);font-weight:300;letter-spacing:-.065em;line-height:1}
+.progress{height:3px;background:#ededed;border-radius:10px;margin:24px auto 0;max-width:390px;overflow:hidden}
+.progress span{display:block;height:100%;width:0;background:var(--ink);transition:width .2s linear}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button,input,textarea{font:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:white;color:var(--ink);border-radius:9px;padding:11px 8px;font-size:13px;transition:.15s}
+button:hover{border-color:#888}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #777;outline-offset:2px}
+button.active,.primary{background:var(--ink);border-color:var(--ink);color:white}
+.custom{display:flex;gap:8px;margin-top:9px}
+input,textarea{width:100%;border:1px solid var(--line);border-radius:9px;padding:11px 12px;background:white;color:var(--ink);font-size:13px}
+.custom input{min-width:0}
+.custom button{white-space:nowrap}
+.actions{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin-top:12px}
+.actions button{padding:13px 8px}
+.field-label{font-size:11px;font-weight:700;letter-spacing:.08em;margin:18px 0 8px}
+textarea{resize:vertical;min-height:70px;line-height:1.5}
+.subtle{font-size:11px;color:var(--muted);line-height:1.5}
+.log-head{display:flex;justify-content:space-between;align-items:center;margin:18px 0 9px}
+.history-panel{margin-top:18px}
+.history-panel>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;letter-spacing:.08em;padding:4px 0;user-select:none}
+.history-panel>summary::-webkit-details-marker{display:none}
+.history-panel>summary::after{content:"＋";font-size:15px;font-weight:400;color:var(--muted)}
+.history-panel[open]>summary::after{content:"－"}
+.history-tools{display:flex;justify-content:flex-end;margin:8px 0}
+.log-list{display:grid;gap:7px}
+.log{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.log-top{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:650}
+.log-meta{font-size:11px;color:var(--muted);margin-top:5px}
+.log-note{font-size:12px;margin-top:7px;white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{padding:18px 10px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:12px}
+.footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:15px}
+.small-btn{font-size:11px;padding:7px 9px}
+.size-controls{display:flex;gap:5px}
+.size-controls button{font-size:10px;padding:6px 8px}
+@media(max-width:360px){body{padding:4px}.widget{padding:14px;border-radius:13px}.actions{grid-template-columns:1fr 1fr 1fr}.actions button{font-size:11px}}
+</style>
+</head>
+<body>
+<main class="widget" id="widget">
+  <header style="justify-content:flex-end"></header>
+  <div class="rule"></div>
+  <section class="timer-wrap" aria-live="polite">
+    <div class="mode" id="mode">FOCUS SESSION</div>
+    <div class="time" id="time">25:00</div>
+    <div class="progress"><span id="progress"></span></div>
+  </section>
+  <section class="presets" aria-label="집중 시간 선택">
+    <button class="active" data-min="25">집중 25분</button>
+    <button data-min="50">집중 50분</button>
+    <button id="customMode">CUSTOM</button>
+  </section>
+  <div class="field-label" style="margin-top:14px">BREAK TIME</div>
+  <section class="presets" aria-label="휴식 시간 선택">
+    <button data-rest="5">짧은 휴식 5분</button>
+    <button data-rest="15">긴 휴식 15분</button>
+    <button id="customRestMode">휴식 직접 설정</button>
+  </section>
+  <div class="custom" id="customRestRow" hidden>
+    <input id="customRestMinutes" type="number" min="1" max="120" placeholder="휴식 시간(분), 최대 120">
+    <button id="applyRest">적용</button>
+  </div>
+  <div class="custom" id="customRow" hidden>
+    <input id="customMinutes" type="number" min="1" max="240" placeholder="원하는 시간(분), 최대 240">
+    <button id="applyCustom">적용</button>
+  </div>
+  <section class="actions">
+    <button class="primary" id="start">시작</button>
+    <button id="pause">일시정지</button>
+    <button id="reset">리셋</button>
+  </section>
+  <div class="field-label">SESSION NOTE</div>
+  <textarea id="note" placeholder="이번 집중 시간에 할 일을 적어보세요."></textarea>
+  <div class="subtle" style="margin-top:6px">메모는 이 브라우저에만 저장되며, 세션 기록에 함께 남습니다.</div>
+  <section class="total-focus" aria-live="polite" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 13px;margin-top:18px;border:1px solid var(--line);border-radius:10px">
+    <div>
+      <div class="eyebrow" style="margin-bottom:5px">TOTAL FOCUS TIME</div>
+      <div style="font-size:12px;color:var(--muted)">누적 집중 시간</div>
+    </div>
+    <div id="totalFocus" style="font-size:22px;font-weight:600;font-variant-numeric:tabular-nums">0분</div>
+  </section>
+  <details class="history-panel" id="historyDetails" open>
+    <summary>FOCUS HISTORY</summary>
+    <div class="history-tools">
+      <button class="small-btn" id="clearLogs" type="button">기록 비우기</button>
+    </div>
+    <div class="log-list" id="logs"></div>
+  </details>
+  <footer class="footer">
+    <div class="subtle">기록은 현재 브라우저에만 저장됩니다.</div>
+    <div class="size-controls" aria-label="위젯 크기">
+      <button data-size="compact">S</button><button data-size="normal" class="active">M</button><button data-size="wide">L</button>
+    </div>
+  </footer>
+</main>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const STORE='pivot-focus-v1';
+let duration=25*60, remaining=duration, deadline=null, ticker=null, startedAt=null, activeSeconds=0, running=false;
+let logs=[];
+try{logs=JSON.parse(localStorage.getItem(STORE+'_logs')||'[]')}catch(e){logs=[]}
+const pad=n=>String(n).padStart(2,'0');
+const timeText=s=>`${pad(Math.floor(s/60))}:${pad(s%60)}`;
+const fmt=d=>new Intl.DateTimeFormat('ko-KR',{hour:'2-digit',minute:'2-digit',hour12:false}).format(d);
+function save(){try{localStorage.setItem(STORE+'_logs',JSON.stringify(logs));localStorage.setItem(STORE+'_note',$('note').value)}catch(e){}}
+function paint(){
+ $('time').textContent=timeText(remaining);
+ $('progress').style.width=((duration-remaining)/duration*100)+'%';
+ $('mode').textContent=remaining===0?(sessionType==='REST'?'BREAK COMPLETE':'SESSION COMPLETE'):(sessionType==='REST'?(running?'TAKE A BREAK':'BREAK SESSION'):(running?'FOCUS IN PROGRESS':'FOCUS SESSION'));
+}
+let sessionType='FOCUS';
+function setPreset(min,type='FOCUS'){
+ if(running)return;
+ sessionType=type;
+ duration=min*60;remaining=duration;startedAt=null;activeSeconds=0;
+ document.querySelectorAll('[data-min],[data-rest]').forEach(b=>b.classList.remove('active'));
+ if(type==='FOCUS'){
+  document.querySelectorAll('[data-min]').forEach(b=>b.classList.toggle('active',Number(b.dataset.min)===min));
+  $('customMode').classList.remove('active');$('customRow').hidden=true;
+  $('customRestMode').classList.remove('active');$('customRestRow').hidden=true;
+ }else{
+  document.querySelectorAll('[data-rest]').forEach(b=>b.classList.toggle('active',Number(b.dataset.rest)===min));
+  $('customRestMode').classList.remove('active');$('customRestRow').hidden=true;
+  $('customMode').classList.remove('active');$('customRow').hidden=true;
+ }
+ paint();
+}
+function beep(){
+ try{
+  const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+  const c=new C();
+  if(c.state==='suspended')c.resume();
+  const now=c.currentTime;
+  // 4초간 부드럽게 울리는 잔잔한 종소리: 낮은 음량, 완만한 어택과 긴 여운
+  const notes=[523.25,659.25,783.99,659.25];
+  notes.forEach((freq,i)=>{
+   const t=now+i*.82;
+   const o=c.createOscillator(),g=c.createGain(),filter=c.createBiquadFilter();
+   o.type='sine';o.frequency.setValueAtTime(freq,t);
+   filter.type='lowpass';filter.frequency.setValueAtTime(1500,t);
+   g.gain.setValueAtTime(.0001,t);
+   g.gain.exponentialRampToValueAtTime(.075,t+.12);
+   g.gain.exponentialRampToValueAtTime(.0001,t+1.05);
+   o.connect(filter);filter.connect(g);g.connect(c.destination);
+   o.start(t);o.stop(t+1.08);
+  });
+  setTimeout(()=>c.close(),4400);
+ }catch(e){}
+}
+function renderLogs(){
+ const totalMinutes=logs.reduce((sum,item)=>sum+((item.type||'FOCUS')==='FOCUS'?(Number(item.minutes)||0):0),0);
+ const totalHours=Math.floor(totalMinutes/60), remainder=totalMinutes%60;
+ $('totalFocus').textContent=totalHours>0?`${totalHours}시간 ${remainder}분`:`${remainder}분`;
+ $('logs').innerHTML='';
+ if(!logs.length){$('logs').innerHTML='<div class="empty">아직 기록이 없습니다. 첫 집중 세션을 시작해 보세요.</div>';return}
+ logs.slice().reverse().forEach(item=>{
+  const el=document.createElement('div');el.className='log';
+  const top=document.createElement('div');top.className='log-top';
+  const label=document.createElement('span');label.textContent=item.date+' · '+(item.type==='REST'?'휴식':'집중')+' '+item.minutes+'분';
+  const range=document.createElement('span');range.textContent=item.start+' – '+item.end;
+  top.append(label,range);el.append(top);
+  if(item.note){const n=document.createElement('div');n.className='log-note';n.textContent=item.note;el.append(n)}
+  $('logs').append(el);
+ });
+}
+function recordSegment(completed=false){
+ if(!startedAt)return;
+ const end=new Date();
+ const secs=Math.max(0,Math.round(activeSeconds));
+ if(secs>0){
+  logs.push({
+   date:new Intl.DateTimeFormat('ko-KR').format(startedAt),
+   start:fmt(startedAt),end:fmt(end),
+   minutes:Math.max(1,Math.round(secs/60)),
+   type:sessionType,note:$('note').value.trim(),completed
+  });
+  save();renderLogs();
+ }
+}
+function finish(completed){
+ if(ticker){clearInterval(ticker);ticker=null}
+ running=false;
+ recordSegment(completed);
+ startedAt=null;activeSeconds=0;
+ // 휴식이 끝나면 선택했던 휴식 시간을 유지하고, 시작 버튼으로 바로 다시 시작할 수 있게 준비
+ remaining=(completed && sessionType==='REST')?duration:(completed?0:duration);
+ paint();
+ if(completed)beep();
+}
+function tick(){
+ const now=Date.now();remaining=Math.max(0,Math.ceil((deadline-now)/1000));
+ activeSeconds=Math.max(0,(now-startedAt.getTime())/1000);
+ paint();if(remaining<=0)finish(true);
+}
+$('start').addEventListener('click',()=>{
+ if(running||remaining===0)return;
+ if(!startedAt)startedAt=new Date(Date.now());
+ running=true;deadline=Date.now()+remaining*1000;
+ if(ticker)clearInterval(ticker);ticker=setInterval(tick,200);paint();
+});
+$('pause').addEventListener('click',()=>{
+ if(!running)return;
+ remaining=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+ activeSeconds=Math.max(0,(Date.now()-startedAt.getTime())/1000);
+ running=false;clearInterval(ticker);ticker=null;
+ recordSegment(false);
+ startedAt=null;activeSeconds=0;
+ paint();
+});
+$('reset').addEventListener('click',()=>{
+ if(ticker)clearInterval(ticker);ticker=null;running=false;startedAt=null;activeSeconds=0;remaining=duration;paint();
+});
+document.querySelectorAll('[data-min]').forEach(b=>b.addEventListener('click',()=>setPreset(Number(b.dataset.min),'FOCUS')));
+document.querySelectorAll('[data-rest]').forEach(b=>b.addEventListener('click',()=>setPreset(Number(b.dataset.rest),'REST')));
+$('customMode').addEventListener('click',()=>{$('customRow').hidden=false;$('customMode').classList.add('active');document.querySelectorAll('[data-min],[data-rest]').forEach(b=>b.classList.remove('active'))});
+$('customRestMode').addEventListener('click',()=>{$('customRestRow').hidden=false;$('customRestMode').classList.add('active');document.querySelectorAll('[data-min],[data-rest]').forEach(b=>b.classList.remove('active'))});
+$('applyCustom').addEventListener('click',()=>{
+ const n=Number($('customMinutes').value);
+ if(!Number.isInteger(n)||n<1||n>240){$('customMinutes').setCustomValidity('1~240분 사이의 정수를 입력하세요.');$('customMinutes').reportValidity();return}
+ $('customMinutes').setCustomValidity('');setPreset(n,'FOCUS');$('customMode').classList.add('active');
+});
+$('applyRest').addEventListener('click',()=>{
+ const n=Number($('customRestMinutes').value);
+ if(!Number.isInteger(n)||n<1||n>120){$('customRestMinutes').setCustomValidity('1~120분 사이의 정수를 입력하세요.');$('customRestMinutes').reportValidity();return}
+ $('customRestMinutes').setCustomValidity('');setPreset(n,'REST');$('customRestMode').classList.add('active');
+});
+$('note').value=localStorage.getItem(STORE+'_note')||'';
+$('note').addEventListener('input',save);
+$('clearLogs').addEventListener('click',(event)=>{
+ event.preventDefault();
+ event.stopPropagation();
+ logs=[];
+ try{localStorage.setItem(STORE+'_logs','[]')}catch(e){}
+ renderLogs();
+});
+document.querySelectorAll('[data-size]').forEach(b=>b.addEventListener('click',()=>{
+ const w=$('widget');const sizes={compact:'340px',normal:'520px',wide:'720px'};w.style.maxWidth=sizes[b.dataset.size];
+ document.querySelectorAll('[data-size]').forEach(x=>x.classList.toggle('active',x===b));
+}));
+renderLogs();paint();
+})();
+</script>
+</body>
+</html>
