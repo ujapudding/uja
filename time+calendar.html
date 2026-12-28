@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>시계 + 달력 위젯</title>
+<style>
+:root{
+  --fg:#37352f; --muted:rgba(55,53,47,.5); --sun:#e0524d; --sat:#3b82c4;
+  --today-bg:#37352f; --today-fg:#fff;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --fg:#ffffffcf; --muted:rgba(255,255,255,.45); --sun:#ff7b72; --sat:#6cb0f0;
+    --today-bg:#ffffffe6; --today-fg:#191919; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --fg:#ffffffcf; --muted:rgba(255,255,255,.45); --sun:#ff7b72; --sat:#6cb0f0;
+  --today-bg:#ffffffe6; --today-fg:#191919; color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{margin:0;background:transparent}
+body{
+  color:var(--fg);
+  font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Segoe UI",sans-serif;
+  display:flex;justify-content:center;padding:16px;
+}
+.w{width:100%;max-width:340px;text-align:center}
+.time{font-size:44px;font-weight:700;letter-spacing:-1px;font-variant-numeric:tabular-nums;line-height:1.1}
+.time .ap{font-size:16px;font-weight:600;color:var(--muted);margin-right:8px;letter-spacing:0}
+.time .sec{font-size:20px;color:var(--muted);font-weight:500}
+.date{margin-top:4px;font-size:13px;color:var(--muted)}
+.head{display:flex;align-items:center;justify-content:space-between;margin:18px 4px 8px;font-weight:600;font-size:15px}
+.head button{background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;padding:2px 10px;border-radius:6px}
+.head button:hover{background:rgba(127,127,127,.15)}
+.head .t{cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);row-gap:4px}
+.dow{font-size:11px;color:var(--muted);padding-bottom:4px}
+.d{font-size:13px;height:30px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.d span{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.d.o{opacity:.3}
+.d.su{color:var(--sun)} .d.sa{color:var(--sat)}
+.d.today span{background:var(--today-bg);color:var(--today-fg);font-weight:700}
+</style>
+</head>
+<body>
+<div class="w">
+  <div class="time" id="time"></div>
+  <div class="date" id="date"></div>
+  <div class="head">
+    <button id="prev" aria-label="이전 달">‹</button>
+    <span class="t" id="title" title="오늘로 이동"></span>
+    <button id="next" aria-label="다음 달">›</button>
+  </div>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+(function(){
+  // #dark / #light 로 테마 강제 (노션 임베드 주소 끝에 붙이세요)
+  function applyHash(){
+    var h=location.hash.replace('#','');
+    if(h==='dark'||h==='light') document.documentElement.setAttribute('data-theme',h);
+    else document.documentElement.removeAttribute('data-theme');
+  }
+  applyHash(); window.addEventListener('hashchange',applyHash);
+
+  var DOW=['일','월','화','수','목','금','토'];
+  var $=function(id){return document.getElementById(id)};
+  var vy,vm,lastKey='';
+  function p(n){return n<10?'0'+n:''+n}
+
+  function renderCal(now){
+    var y=vy,m=vm,first=new Date(y,m,1).getDay(),days=new Date(y,m+1,0).getDate(),prev=new Date(y,m,0).getDate();
+    $('title').textContent=y+'년 '+(m+1)+'월';
+    var h=DOW.map(function(d,i){return '<div class="dow">'+d+'</div>'}).join('');
+    for(var i=0;i<42;i++){
+      var n=i-first+1,o=false,cy=y,cm=m;
+      if(n<1){n+=prev;o=true;cm=m-1}
+      else if(n>days){n-=days;o=true;cm=m+1}
+      var dt=new Date(cy,cm,n),wd=dt.getDay();
+      var cls='d'+(o?' o':'')+(wd===0?' su':wd===6?' sa':'')+
+        (dt.getFullYear()===now.getFullYear()&&dt.getMonth()===now.getMonth()&&dt.getDate()===now.getDate()?' today':'');
+      h+='<div class="'+cls+'"><span>'+n+'</span></div>';
+      if(i>=34 && i%7===6 && n>=days && !o) break;
+    }
+    $('grid').innerHTML=h;
+  }
+
+  function tick(){
+    var now=new Date(),H=now.getHours(),ap=H<12?'오전':'오후',h12=H%12||12;
+    $('time').innerHTML='<span class="ap">'+ap+'</span>'+h12+':'+p(now.getMinutes())+' <span class="sec">'+p(now.getSeconds())+'</span>';
+    $('date').textContent=now.getFullYear()+'년 '+(now.getMonth()+1)+'월 '+now.getDate()+'일 '+DOW[now.getDay()]+'요일';
+    var key=now.getFullYear()+'-'+now.getMonth()+'-'+now.getDate();
+    if(key!==lastKey){lastKey=key;vy=now.getFullYear();vm=now.getMonth();renderCal(now)}
+  }
+  function shift(d){vm+=d;if(vm<0){vm=11;vy--}if(vm>11){vm=0;vy++}renderCal(new Date())}
+  $('prev').onclick=function(){shift(-1)};
+  $('next').onclick=function(){shift(1)};
+  $('title').onclick=function(){var n=new Date();vy=n.getFullYear();vm=n.getMonth();renderCal(n)};
+  tick();setInterval(tick,1000);
+})();
+</script>
+</body>
+</html>
